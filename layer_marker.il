@@ -1,4 +1,4 @@
-; layer_marker.il   version 1.2, 15.12.2026
+; layer_marker.il   version 1.3, 15.12.2026
 ;
 ; Authors: Karlson_RWA and Claude
 ; SPDX-License-Identifier: MIT
@@ -34,10 +34,12 @@
 ; file at its line, and the console names the file and the line. A parenthesis
 ; left open inside a call, as in max( 0.25, does not stop it: the rest of the
 ; file runs as the call's arguments, the banner still says loaded, and the
-; value keeps the one it had before the load - none after a start of Allegro;
-; only a warning of the reader names its line. Either way the lines after the
-; load line in allegro.ilinit still run (measured at the start of Allegro 24.1
-; and 25.1 without a window).
+; value keeps the one it had before the load - none after a start of Allegro.
+; The console then shows an error of that call and "error while loading file"
+; with the last line of the file; only a warning of the reader names the line
+; of the parenthesis. Either way the lines after the load line in
+; allegro.ilinit still run (measured at the start of Allegro 24.1 and 25.1
+; without a window).
 ; Use: Add - Layer Marker, or type add_layer_marker. The console lists the
 ; digit -> layer mapping. Set Height, Width and Rotate in the Options pane; the
 ; preview under the cursor shows the copper, the box around the digits and the
@@ -54,9 +56,9 @@
 ;   - designs with more than one stackup (rigid-flex): which stackup a marker
 ;     belongs to depends on where it is placed;
 ;   - a cross-section without conductor layers.
-; A marker Allegro does not take whole - it refuses copper beyond the edge of
-; the design extents (Setup - Design Parameters - Extents) - is not placed at
-; all, and the console says why. Allegro reports keepout DRC errors on the
+; A marker Allegro does not take whole - it refuses whatever lies beyond the
+; edge of the design extents (Setup - Design Parameters - Extents), copper or
+; keepout - is not placed at all, and the console says why. Allegro reports keepout DRC errors on the
 ; marker's own copper: that is by design, waive them.
 ;
 ; Tested without a window (allegro -nograph) in Allegro 24.1 and 25.1.
@@ -71,7 +73,13 @@
 ;        and that a decimal comma is read without a word.
 ;   1.2  (15.12.2026) after the second acceptance round: the header and README
 ;        say what a parenthesis left open inside a call does; the comment on
-;        Allegro's own lines for a refused marker gives no count of them.
+;        Allegro's own lines for a refused marker no longer says "once a session".
+;   1.3  (15.12.2026) after the third acceptance round: that comment gives no
+;        count of those lines (1.2 still said a few for each refused marker,
+;        while two markers refused for their keepout got one line between them);
+;        the header and README name the errors the console shows for a
+;        parenthesis left open, and the header says Allegro refuses whatever of
+;        a marker lies beyond the edge, not only its copper.
 
 ; ==================== GEOMETRY (design units, mm on a metric board) ====================
 ; Plain assignments: they are re-applied on every load, so edit / reload / re-run. One value
@@ -131,7 +139,7 @@ LM_UI_formW     = 44		; PORT width
   defvar( LM_id,			nil)		; group of the last marker placed
   defvar( LM_placed,		nil)		; markers placed by THIS invocation, newest first (Oops)
   defvar( LM_Cancel,		nil)
-  LM_ScriptVersion = "1.2"		; plain assignment: a reload reports the version it loaded
+  LM_ScriptVersion = "1.3"		; plain assignment: a reload reports the version it loaded
 
 defvar( LM_CommandName1, "ADD_LAYER_MARKER")
 defvar( LM_CommandVisible1, "Layer Marker")
@@ -242,11 +250,14 @@ procedure( _LMGroupDelete( o_group)
 )
 
 ; One path on a layer, added to a group (nil = no group). Returns the new objects, or nil
-; when Allegro refused the path - at the edge of the design extents; copper may touch the
-; edge, not cross it. Without a window Allegro then prints lines of its own for what it
-; refused - "E- (SPMHA1-68): Line segments are outside of the extents." for lines, "E-
-; (SPMHA1-66): Arc segment is outside of the extents." for arcs - a few for each refused
-; marker (measured in 24.1 and 25.1).
+; when Allegro refused the path: it does that beyond the edge of the design extents, and
+; copper may end on the edge (where the extents start at x 0, a path 0.2 wide from x 0.1
+; is made, one 0.3 wide is refused). Without a window Allegro also prints lines of its own
+; for what it refused - "E- (SPMHA1-68): Line segments are outside of the extents." for
+; lines, "E- (SPMHA1-66): Arc segment is outside of the extents." for arcs - but not one
+; for each refused object or marker: two markers whose keepout crossed the edge got one
+; line between them. The tool's own warning comes with each refused marker (measured in
+; 24.1 and 25.1).
 procedure( _LMCreatePath( r_path t_layer o_group)
 	let( (r)
 		r = axlDBCreatePath( r_path t_layer 'line)
