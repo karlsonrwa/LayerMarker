@@ -1,4 +1,4 @@
-; layer_marker.il   version 1.1, 15.12.2026
+; layer_marker.il   version 1.2, 15.12.2026
 ;
 ; Authors: Karlson_RWA and Claude
 ; SPDX-License-Identifier: MIT
@@ -30,11 +30,14 @@
 ;     load("C:\\path\\to\\layer_marker.il")
 ; and after an edit the same in the Allegro command line reloads the file:
 ;     skill load("C:\\path\\to\\layer_marker.il")
-; An error in the file - a value of yours in GEOMETRY that does not evaluate, a
-; parenthesis left open - stops its load, and the console names the file and
-; the line: the marker is then not loaded, or loaded in part. The lines after
-; the load line in allegro.ilinit still run (measured at the start of Allegro
-; 24.1 and 25.1 without a window).
+; A value of yours in GEOMETRY that does not evaluate stops the load of the
+; file at its line, and the console names the file and the line. A parenthesis
+; left open inside a call, as in max( 0.25, does not stop it: the rest of the
+; file runs as the call's arguments, the banner still says loaded, and the
+; value keeps the one it had before the load - none after a start of Allegro;
+; only a warning of the reader names its line. Either way the lines after the
+; load line in allegro.ilinit still run (measured at the start of Allegro 24.1
+; and 25.1 without a window).
 ; Use: Add - Layer Marker, or type add_layer_marker. The console lists the
 ; digit -> layer mapping. Set Height, Width and Rotate in the Options pane; the
 ; preview under the cursor shows the copper, the box around the digits and the
@@ -66,6 +69,9 @@
 ;        session prints Allegro's "Loading apt_utils.cxt"); the header writes
 ;        the reload as skill load(...) and says what an error in the file does,
 ;        and that a decimal comma is read without a word.
+;   1.2  (15.12.2026) after the second acceptance round: the header and README
+;        say what a parenthesis left open inside a call does; the comment on
+;        Allegro's own lines for a refused marker gives no count of them.
 
 ; ==================== GEOMETRY (design units, mm on a metric board) ====================
 ; Plain assignments: they are re-applied on every load, so edit / reload / re-run. One value
@@ -125,7 +131,7 @@ LM_UI_formW     = 44		; PORT width
   defvar( LM_id,			nil)		; group of the last marker placed
   defvar( LM_placed,		nil)		; markers placed by THIS invocation, newest first (Oops)
   defvar( LM_Cancel,		nil)
-  LM_ScriptVersion = "1.1"		; plain assignment: a reload reports the version it loaded
+  LM_ScriptVersion = "1.2"		; plain assignment: a reload reports the version it loaded
 
 defvar( LM_CommandName1, "ADD_LAYER_MARKER")
 defvar( LM_CommandVisible1, "Layer Marker")
@@ -237,9 +243,10 @@ procedure( _LMGroupDelete( o_group)
 
 ; One path on a layer, added to a group (nil = no group). Returns the new objects, or nil
 ; when Allegro refused the path - at the edge of the design extents; copper may touch the
-; edge, not cross it. Without a window Allegro then prints "E- (SPMHA1-68): Line segments
-; are outside of the extents." once a session, for a refused path or shape alike (measured
-; in 24.1 and 25.1).
+; edge, not cross it. Without a window Allegro then prints lines of its own for what it
+; refused - "E- (SPMHA1-68): Line segments are outside of the extents." for lines, "E-
+; (SPMHA1-66): Arc segment is outside of the extents." for arcs - a few for each refused
+; marker (measured in 24.1 and 25.1).
 procedure( _LMCreatePath( r_path t_layer o_group)
 	let( (r)
 		r = axlDBCreatePath( r_path t_layer 'line)

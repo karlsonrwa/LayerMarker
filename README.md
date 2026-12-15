@@ -25,9 +25,13 @@ file again:
 
     skill load("C:\\path\\to\\layer_marker.il")
 
-Write decimals with a point: `0,25` is read as 0, without a word. An error in
-a value you changed stops the load of the file at its line, and the console
-names the line; the rest of `allegro.ilinit` still runs.
+Write decimals with a point: `0,25` is read as 0, without a word. After an
+edit, look at the console. A value that does not evaluate stops the load of
+the file at its line, and the console names the line. A parenthesis left open
+inside a call, as in `max( 0.25`, does not stop it: the rest of the file runs,
+the banner still says loaded, and that value keeps the one it had before (none
+after a start of Allegro); only a warning of the reader names its line. Either
+way the rest of `allegro.ilinit` still runs.
 
 **Not supported.** Negative-artwork planes, designs with more than one
 stackup (rigid-flex) and a cross-section without conductor layers: the
