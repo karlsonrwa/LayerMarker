@@ -1,4 +1,4 @@
-; layer_marker.il   version 1.3, 15.12.2026
+; layer_marker.il   version 1.4, 15.12.2026
 ;
 ; Authors: Karlson_RWA and Claude
 ; SPDX-License-Identifier: MIT
@@ -80,12 +80,25 @@
 ;        the header and README name the errors the console shows for a
 ;        parenthesis left open, and the header says Allegro refuses whatever of
 ;        a marker lies beyond the edge, not only its copper.
+;   1.4  (15.12.2026) the string settings are checked at the start of the
+;        command, and the console names the setting: a value that took in its
+;        comment (its closing quote is missing), a class in LM_EtchClass the
+;        design has no layers of, a blank at either end of the class. 1.3 drew
+;        on, and Allegro refused every marker - with a question about the edge
+;        of the extents for the class, with a group it could not create for the
+;        prefix. The header and README say what a missing closing quote does.
 
 ; ==================== GEOMETRY (design units, mm on a metric board) ====================
 ; Plain assignments: they are re-applied on every load, so edit / reload / re-run. One value
 ; can also be set from the command line:   skill LM_CornerRadius = 0.3
 ; A decimal point, never a comma: LM_KeepoutGap = 0,25 sets 0, and nothing is printed
 ; (measured in 24.1 and 25.1).
+; A closing quote missing after a string value does not stop the load either: the reader
+; ends the string at the end of its line and says so after the banner ("W- *WARNING*
+; (Parser): string terminated by end-of-line", the line named just above), so the value
+; takes in the comment after it. The command then refuses to start and the console names
+; the setting; so it does for a class the design has no layers of (a misspelt one) and for
+; a blank at either end of the class (measured in 24.1 and 25.1).
 ; The three boxes are nested: text copper -> keepout -> mask opening. The KEEPOUT is the
 ; outer one and the sizes hang off it; the openings are stepped back INSIDE it.
 LM_KeepoutGap    = 0.25		; copper edge of the text -> edge of the ROUTE KEEPOUT shape;
@@ -139,7 +152,7 @@ LM_UI_formW     = 44		; PORT width
   defvar( LM_id,			nil)		; group of the last marker placed
   defvar( LM_placed,		nil)		; markers placed by THIS invocation, newest first (Oops)
   defvar( LM_Cancel,		nil)
-  LM_ScriptVersion = "1.3"		; plain assignment: a reload reports the version it loaded
+  LM_ScriptVersion = "1.4"		; plain assignment: a reload reports the version it loaded
 
 defvar( LM_CommandName1, "ADD_LAYER_MARKER")
 defvar( LM_CommandVisible1, "Layer Marker")
@@ -867,8 +880,19 @@ procedure( _LMStackups()
 )
 
 ; Checks this script cannot cope with. Returns t if it is safe to go on.
+; The string settings are checked here too, before anything is drawn (measured in 24.1 and
+; 25.1, bench/probe_quote.il):
+; - a closing quote missing after a value makes the SKILL reader end the string at the end
+;   of its line, with a warning ("string terminated by end-of-line"), so the value takes in
+;   the comment after it; a ";" in a value says so. With such a prefix Allegro would refuse
+;   every group (SPMHUT-1, illegal characters), with such a class every stroke;
+; - the digits go on LM_EtchClass/<subclass> of each conductor layer. A class the design
+;   does not have makes Allegro refuse every stroke with its own "No match for class
+;   name", and the marker was refused with a question about the extents. axlIsLayer finds
+;   "ETCH /TOP" and "ETCH\t/TOP" where axlDBCreatePath matches no class, so a blank at
+;   either end of the class is refused by its own test; "etch" is found and drawn on.
 procedure( _LMCheckDesign( xlayers )
-	let( ((ok t) stacks negs)
+	let( ((ok t) stacks negs missing bad)
 		stacks = _LMStackups()
 		when( stacks && (length( stacks) > 1)
 			printf( "!ERROR: this design has %d stackups (rigid-flex).\n", length( stacks))
@@ -889,6 +913,32 @@ procedure( _LMCheckDesign( xlayers )
 		unless( xlayers
 			printf( "!ERROR: no conductor layers found in the cross-section. Command aborted.\n")
 			ok = nil
+		)
+		when( xlayers
+			foreach( v '(LM_EtchClass LM_MaskTopLayer LM_MaskBotLayer LM_KeepoutLayer LM_GroupPrefix)
+				when( stringp( symeval( v)) && index( symeval( v) ";")
+					printf( "!ERROR: %L is %L:\n" v symeval( v))
+					printf( "        it took in what follows it on its line - is its closing quote missing?\n")
+					bad = t
+				)
+			)
+			cond(
+				( !stringp( LM_EtchClass)
+					printf( "!ERROR: LM_EtchClass is %L; it must be a class name in quotes, \"ETCH\".\n" LM_EtchClass)
+					bad = t)
+				( bad  nil)
+				( rexMatchp( "^[ \t]" LM_EtchClass) || rexMatchp( "[ \t]$" LM_EtchClass)
+					printf( "!ERROR: LM_EtchClass is %L: a blank at its start or end - Allegro draws on no such class.\n" LM_EtchClass)
+					bad = t)
+				( missing = setof( x xlayers  !axlIsLayer( strcat( LM_EtchClass "/" x->name)))
+					printf( "!ERROR: the design has no layer %L: LM_EtchClass is %L, the default is \"ETCH\".\n"
+						strcat( LM_EtchClass "/" car( missing)->name) LM_EtchClass)
+					bad = t)
+			)
+			when( bad
+				printf( "        Mend it in layer_marker.il and load the file again. Command aborted.\n")
+				ok = nil
+			)
 		)
 		ok
 	)

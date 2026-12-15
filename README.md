@@ -33,7 +33,13 @@ the banner still says loaded, and that value keeps the one it had before (none
 after a start of Allegro). The console then shows an error of that call and
 "error while loading file" with the last line of the file; only a warning of
 the reader names the line of the parenthesis. Either way the rest of
-`allegro.ilinit` still runs.
+`allegro.ilinit` still runs. A closing quote missing after a string value
+does not stop the load either: the reader ends the string at the end of its
+line (the console says "string terminated by end-of-line" and names the
+line), so the value takes in the comment after it. The command then refuses
+to start and the console names the setting; so it does for a class the
+design has no layers of, as a misspelt `LM_EtchClass`, and for a blank at
+either end of the class.
 
 **Not supported.** Negative-artwork planes, designs with more than one
 stackup (rigid-flex) and a cross-section without conductor layers: the
