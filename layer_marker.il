@@ -1,7 +1,8 @@
-; layer_marker.il   version 1.0, 15.12.2026
+; layer_marker.il   version 1.1, 15.12.2026
 ;
 ; Authors: Karlson_RWA and Claude
-; SPDX-License-Identifier: MIT (see the LICENSE file)
+; SPDX-License-Identifier: MIT
+; The licence text is the LICENSE file of the repository.
 ;
 ; The digit programs (_LMDigitProgram) and the pen interpreter that draws them
 ; (_LMGlyph) come from Alexander Akulin's addeskd.il (Copyright (C) 2012-2020
@@ -25,15 +26,24 @@
 ; and deleted as one (Find filter: Groups). The sizes are in the GEOMETRY block
 ; below.
 ;
-; Install: one line in allegro.ilinit - and the same line in the command line
-; reloads the file after an edit:
+; Install: one line in allegro.ilinit,
 ;     load("C:\\path\\to\\layer_marker.il")
+; and after an edit the same in the Allegro command line reloads the file:
+;     skill load("C:\\path\\to\\layer_marker.il")
+; An error in the file - a value of yours in GEOMETRY that does not evaluate, a
+; parenthesis left open - stops its load, and the console names the file and
+; the line: the marker is then not loaded, or loaded in part. The lines after
+; the load line in allegro.ilinit still run (measured at the start of Allegro
+; 24.1 and 25.1 without a window).
 ; Use: Add - Layer Marker, or type add_layer_marker. The console lists the
 ; digit -> layer mapping. Set Height, Width and Rotate in the Options pane; the
 ; preview under the cursor shows the copper, the box around the digits and the
 ; outline of the keepout - the real footprint of the marker. Click to place.
 ; Right-click menu: Done; Oops - take back the last marker; Cancel - end and
-; take back the last marker placed.
+; take back the last marker placed. The first marker or preview of a session
+; can also print Allegro's own line "Loading apt_utils.cxt": the box of the
+; digits is axlGeoGetBBox, which Allegro loads from that context at its first
+; call (seen without a window in 24.1 and 25.1).
 ;
 ; Not supported - the command refuses and says why in the console:
 ;   - negative-artwork planes: there the digit would become clearance and the
@@ -51,10 +61,17 @@
 ; History:
 ;   1.0  (15.12.2026) the standalone version of addlayermarker 1.6 of the
 ;        ESKD_TEXT repository.
+;   1.1  (15.12.2026) after the first acceptance round: the box of the digits is
+;        Allegro's axlGeoGetBBox, no function of its own (its first call in a
+;        session prints Allegro's "Loading apt_utils.cxt"); the header writes
+;        the reload as skill load(...) and says what an error in the file does,
+;        and that a decimal comma is read without a word.
 
 ; ==================== GEOMETRY (design units, mm on a metric board) ====================
 ; Plain assignments: they are re-applied on every load, so edit / reload / re-run. One value
 ; can also be set from the command line:   skill LM_CornerRadius = 0.3
+; A decimal point, never a comma: LM_KeepoutGap = 0,25 sets 0, and nothing is printed
+; (measured in 24.1 and 25.1).
 ; The three boxes are nested: text copper -> keepout -> mask opening. The KEEPOUT is the
 ; outer one and the sizes hang off it; the openings are stepped back INSIDE it.
 LM_KeepoutGap    = 0.25		; copper edge of the text -> edge of the ROUTE KEEPOUT shape;
@@ -108,7 +125,7 @@ LM_UI_formW     = 44		; PORT width
   defvar( LM_id,			nil)		; group of the last marker placed
   defvar( LM_placed,		nil)		; markers placed by THIS invocation, newest first (Oops)
   defvar( LM_Cancel,		nil)
-  LM_ScriptVersion = "1.0"		; plain assignment: a reload reports the version it loaded
+  LM_ScriptVersion = "1.1"		; plain assignment: a reload reports the version it loaded
 
 defvar( LM_CommandName1, "ADD_LAYER_MARKER")
 defvar( LM_CommandVisible1, "Layer Marker")
@@ -219,8 +236,10 @@ procedure( _LMGroupDelete( o_group)
 )
 
 ; One path on a layer, added to a group (nil = no group). Returns the new objects, or nil
-; when Allegro refused the path - at the edge of the design extents it does so without a
-; word headless (in a window: ERROR(SPMHA1-68)); copper may touch the edge, not cross it.
+; when Allegro refused the path - at the edge of the design extents; copper may touch the
+; edge, not cross it. Without a window Allegro then prints "E- (SPMHA1-68): Line segments
+; are outside of the extents." once a session, for a refused path or shape alike (measured
+; in 24.1 and 25.1).
 procedure( _LMCreatePath( r_path t_layer o_group)
 	let( (r)
 		r = axlDBCreatePath( r_path t_layer 'line)
@@ -234,14 +253,6 @@ procedure( _LMCreatePath( r_path t_layer o_group)
 /****************************************************************/
 /***** Geometry *************************************************/
 /****************************************************************/
-; Grow (minx maxx miny maxy) - or start one, when box is nil - by the point (x y).
-procedure( _LMBoxUnion( box x y)
-	if( box
-	then list( min( car( box) x) max( cadr( box) x) min( caddr( box) y) max( cadddr( box) y))
-	else list( x x y y)
-	)
-)
-
 ; A local point (x y), measured from base in the un-rotated frame -> absolute.
 procedure( _LMLocalPt( x y base rot)
 	axlGeoRotatePt( rot (xCoord( base) + x):(yCoord( base) + y) base nil)
@@ -749,15 +760,17 @@ procedure( _LMGlyph( code text_XY0 size rot width)
 ; digits' ink would come closer than one pen width, the next one moves on by the
 ; difference. Returns (glyphs box): glyphs ((code origin rot) ...); box (minx maxx miny
 ; maxy) of the ink centrelines, un-rotated, from the origin - add pen/2 for the copper.
+; The box is axlGeoGetBBox's of the corners of every digit's ink box, put in 1.6's order
+; (minx maxx miny maxy); an empty text has none.
 procedure( _LMLayout( text origin size pen rot)
-	let( (codes k dir perp point s box glyphs code nxt end dx dy off adv ia ib need extra)
+	let( (codes k dir perp point s corners bb glyphs code nxt end dx dy off adv ia ib need extra)
 		codes = foreach( mapcar c parseString( text "") charToInt( stringToSymbol( c)))
 		k = size / 40.0
 		dir = axlGeoRotatePt( rot 1.0:0.0 0.0:0.0 nil)
 		perp = axlGeoRotatePt( rot 0.0:1.0 0.0:0.0 nil)
 		point = origin
 		s = 0.0
-		box = nil
+		corners = nil
 		glyphs = nil
 		while( codes
 			code = car( codes)
@@ -770,8 +783,8 @@ procedure( _LMLayout( text origin size pen rot)
 			; on the line: the distance, as the font has always taken it; off it: the projection
 			adv = if( abs( off) < 1.0e-9  axlDistance( point end)  dx*xCoord( dir) + dy*yCoord( dir))
 			ia = _LMDigitMetrics( code)
-			box = _LMBoxUnion( box s + car( ia)*k caddr( ia)*k)
-			box = _LMBoxUnion( box s + cadr( ia)*k cadddr( ia)*k)
+			corners = cons( (s + car( ia)*k):(caddr( ia)*k) corners)
+			corners = cons( (s + cadr( ia)*k):(cadddr( ia)*k) corners)
 			point = (xCoord( end) - off*xCoord( perp)):(yCoord( end) - off*yCoord( perp))
 			s = s + adv
 			when( nxt
@@ -785,7 +798,12 @@ procedure( _LMLayout( text origin size pen rot)
 			)
 			codes = cdr( codes)
 		)
-		list( reverse( glyphs) box)
+		list( reverse( glyphs)
+			when( corners
+				bb = axlGeoGetBBox( corners)
+				list( xCoord( car( bb)) xCoord( cadr( bb)) yCoord( car( bb)) yCoord( cadr( bb)))
+			)
+		)
 	)
 )
 

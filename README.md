@@ -20,7 +20,14 @@ Then choose Add > Layer Marker, or type `add_layer_marker`. Set Height, Width
 and Rotate in the Options pane; the preview follows the cursor. Click to
 place a marker; the right-click menu has Done, Oops and Cancel. The sizes of
 the keepout and the openings are at the top of the file; each load sets them
-back to the values there.
+back to the values there. After an edit, this in the command line loads the
+file again:
+
+    skill load("C:\\path\\to\\layer_marker.il")
+
+Write decimals with a point: `0,25` is read as 0, without a word. An error in
+a value you changed stops the load of the file at its line, and the console
+names the line; the rest of `allegro.ilinit` still runs.
 
 **Not supported.** Negative-artwork planes, designs with more than one
 stackup (rigid-flex) and a cross-section without conductor layers: the
